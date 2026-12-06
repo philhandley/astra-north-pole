@@ -1,0 +1,101 @@
+<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Record the voice</title>
+<style>body{font-family:system-ui,sans-serif;padding:24px;background:#f4eee3} pre{background:#fff;padding:12px;border-radius:12px;white-space:pre-wrap}</style></head>
+<body><h1>Recording the voice for Astra North Pole</h1><script>if (/[?&]hold=/.test(location.search)) document.write('<iframe src="/__hold?s=' + location.search.match(/hold=(\d+)/)[1] + '" style="display:none"></iframe>');</script><pre id="log">starting…</pre>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+// Records every line and word in dev/voice-lines.js with Kokoro bf_isabella, in several workers at once.
+// Needs tools/voice_server.py (port 8903). Skips clips that already exist, so it can be re-run.
+//   ?workers=8   how many voices run side by side
+//   ?limit=40    only this many new clips (a trial)
+//   ?redo=a1b2c3d4,e5f6a7b8  record these clip ids again
+//   ?hold=3600   keep a headless browser on the page until done (with --dump-dom)
+import { allLines } from './voice-lines.js';
+
+// Natural speed: slowing Kokoro down stretches the sounds and makes it slur (Phil, 13 Oct 2026: "slow and slurred").
+const qs = new URLSearchParams(location.search);
+const VOICE = qs.get('voice') || 'bf_isabella';
+const DTYPE = qs.get('dtype') || 'fp32';      // full-quality model, not the quantised q8
+const SENTENCE_SPEED = +qs.get('speed') || 1.0;
+const WORD_SPEED = +qs.get('wspeed') || 1.0;
+const GAP = 0.25;            // seconds of quiet between sentences, added at playback
+const BITRATE = 48000;
+
+// Text the voice reads in place of what is shown, where it would read it wrongly.
+const RESPELL = [
+  [/\bZeb\b/g, 'Zebb'],
+  [/\bBIGGEST\b/g, 'biggest'], [/\bSMALLEST\b/g, 'smallest'],      // (capitals on screen for the grown-up's emphasis)
+  [/\biglu\b/g, 'igloo'],
+  [/…/g, ','],
+  [/\bPooh-ee\b/g, 'Poo-ee'],
+];
+
+const q = new URLSearchParams(location.search);
+const WORKERS = +q.get('workers') || 8;
+const LIMIT = +q.get('limit') || Infinity;
+const REDO = new Set((q.get('redo') || '').split(',').filter(Boolean));
+
+const logEl = document.getElementById('log');
+const say = s => { logEl.textContent += '\n' + s; fetch('/voice/log', { method: 'POST', body: s }).catch(() => {}); };
+
+function plan(text) { let t = text; for (const [re, to] of RESPELL) t = t.replace(re, to); return { text: t }; }
+
+try {
+  const L = await allLines('../');
+  if (L.collisions.length) throw new Error('clip id collision: ' + JSON.stringify(L.collisions));
+  await fetch('/voice/lines', { method: 'POST', body: JSON.stringify({ voice: VOICE, dtype: DTYPE, sentenceSpeed: SENTENCE_SPEED, wordSpeed: WORD_SPEED, gap: GAP, sentences: L.sentences, words: L.words, trays: L.games }, null, 1) });
+  const have = await (await fetch('/voice/have')).json();
+  const hs = new Set(have.s), hw = new Set(have.w);
+  const jobs = [];
+  for (const s of L.sentences) if (!hs.has(s.id) || REDO.has(s.id)) jobs.push({ kind: 's', id: s.id, show: s.text, speed: SENTENCE_SPEED, ...plan(s.text) });
+  for (const w of L.words) if (!hw.has(w.id) || REDO.has(w.id)) jobs.push({ kind: 'w', id: w.id, show: w.text, speed: WORD_SPEED, ...plan(w.text + '.') });
+  if (jobs.length > LIMIT) jobs.length = LIMIT;
+  say(`${L.sentences.length} sentences, ${L.words.length} words; ${hs.size + hw.size} clips already made; ${jobs.length} to record with ${WORKERS} workers (games: ${L.games.join(', ')})`);
+
+  let next = 0, done = 0, failed = 0, audio = 0;
+  const t0 = performance.now();
+  const check = new OfflineAudioContext(1, 48000, 48000);
+  await new Promise(resolve => {
+    if (!jobs.length) return resolve();
+    let live = 0;
+    const feed = w => {
+      if (next >= jobs.length) { w.terminate(); if (--live === 0) resolve(); return; }
+      w.postMessage({ type: 'job', ...jobs[next++] });
+    };
+    const start = () => {
+      const w = new Worker('./voice-worker.js', { type: 'module' });
+      live++;
+      w.onmessage = async ({ data: m }) => {
+        if (m.type === 'ready') return feed(w);
+        if (m.type === 'error') { failed++; say(`FAILED ${m.job.kind} ${m.job.id} ${JSON.stringify(m.job.show)}: ${m.error.split('\n')[0]}`); return feed(w); }
+        const j = m.job;
+        try {
+          const buf = await check.decodeAudioData(m.ogg.buffer.slice(0));
+          if (Math.abs(buf.duration - m.secs) > 0.06) throw new Error(`decoded ${buf.duration.toFixed(2)} s, expected ${m.secs.toFixed(2)} s`);
+          const r = await fetch(`/voice/clip?kind=${j.kind}&id=${j.id}`, { method: 'POST', body: m.ogg });
+          if (!r.ok) throw new Error('save ' + r.status);
+          done++; audio += m.secs;
+        } catch (e) { failed++; say(`BAD ${j.kind} ${j.id} ${JSON.stringify(j.show)}: ${e.message}`); }
+        if ((done + failed) % 50 === 0 || done + failed === jobs.length) {
+          const el = (performance.now() - t0) / 1000;
+          const left = el / (done + failed) * (jobs.length - done - failed);
+          say(`${done} done, ${failed} failed, ${audio.toFixed(0)} s of audio, ${el.toFixed(0)} s elapsed, about ${left.toFixed(0)} s left`);
+        }
+        feed(w);
+      };
+      w.onerror = e => { say('worker error ' + e.message); };
+      w.postMessage({ type: 'init', voice: VOICE, dtype: DTYPE, bitrate: BITRATE });
+    };
+    for (let i = 0; i < Math.min(WORKERS, jobs.length); i++) start();
+  });
+  say(`DONE ${done} recorded, ${failed} failed, ${(performance.now() - t0) / 1000 | 0} s`);
+} catch (e) {
+  say('ERROR ' + (e && e.stack || e));
+}
+fetch('/voice/done', { method: 'POST' }).catch(() => {});
+</script>
+</body></html>

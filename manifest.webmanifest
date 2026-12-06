@@ -1,0 +1,20 @@
+{
+  "id": "/astra-north-pole/",
+  "name": "Astra North Pole",
+  "short_name": "North Pole",
+  "description": "Help Father Christmas get ready: build an igloo, go snowboarding, help the elves, load the sleigh and fly it, with a bit of maths in every job.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0b1a44",
+  "theme_color": "#0b1a44",
+  "lang": "en-GB",
+  "categories": ["education", "kids", "games"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

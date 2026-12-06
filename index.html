@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Astra North Pole</title>
+<meta name="description" content="Help Father Christmas get ready: build an igloo, go snowboarding, help the elves, load the sleigh and fly it, with a bit of maths in every job.">
+<meta name="theme-color" content="#0b1a44">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="North Pole">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Lexend:wght@300;400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<script>
+  // Keep Chrome's install offer for our own Install button (js/core/install.js); it can arrive before the modules load.
+  addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__installOffer = e; dispatchEvent(new Event('install-offer')); });
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="host" aria-label="The North Pole in the snow"></div>
+<div id="ui"></div>
+<div id="veil"></div>
+<div class="loading" id="loading"><div><b>Astra <i>North Pole</i></b><span>Off to the North Pole…</span><em></em></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

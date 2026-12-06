@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Reindeer</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;700&display=swap">
+<style>html,body{margin:0;height:100%;background:#0b1a44;overflow:hidden} #host{position:fixed;inset:0} canvas{width:100%;height:100%;display:block}</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="host"></div>
+<script type="module">
+// The reindeer on their own, for looking at them from every side.
+//   ?view=turn     side, front, three-quarter and back
+//   ?view=head     a close-up of the head (&nose=f08a9a &harness)
+//   ?view=modes    one reindeer per mode in a row (&set=2 for the newer modes)
+//   ?view=walk     a trot frozen at five moments          ?view=gallop   the same for the gallop
+//   ?view=pair     a harnessed pair, one with a rosy nose
+//   ?view=one&mode=sit&face=1.57&cam=0,1.4,5&at=0,0.9,0&fov=34   any single pose
+//   ?t=2 (seconds to run before the picture; screenshots freeze the reindeer there)   ?mood=day   ?debug (logs its state)
+import * as THREE from 'three';
+import { World, Scope } from '../js/core/world.js';
+import * as kit from '../js/core/kit.js';
+import { Reindeer } from '../js/core/reindeer.js';
+import { shotReady } from './shotkit.js';
+
+const q = new URLSearchParams(location.search), view = q.get('view') || 'turn';
+await document.fonts.load('700 64px Lexend').catch(() => {});
+const world = new World(document.getElementById('host')), scope = new Scope(world), st = world.stage;
+window.__world = world;
+st.add(kit.snowGround({ flatR: 30 }), kit.mountains());
+const num = (k, d) => (q.get(k) != null ? +q.get(k) : d);
+const vec = (k, d) => (q.get(k) ? q.get(k).split(',').map(Number) : d);
+const all = [];
+let frozen = false;
+const deer = (x, z, opts = {}, mode, face = 0, t0 = 0) => {
+  const r = new Reindeer(opts); r.t = t0; r.place(x, z, face); if (mode) r.setMode(mode);
+  st.add(r.group); scope.every(dt => { if (!frozen) r.update(dt); }); all.push(r); return r;
+};
+const tag = (text, x, z, y = 0.02) => { const l = kit.label(text, { h: 0.22, bg: '#ffffff', color: '#14254a' }); l.position.set(x, y + 0.13, z); st.add(l); return l; };
+const opt = () => ({ harness: q.has('harness'), nose: q.get('nose') ? '#' + q.get('nose') : undefined, coat: q.get('coat') ? '#' + q.get('coat') : undefined });
+let T = num('t', 1.5);
+
+if (view === 'turn') {
+  [[Math.PI / 2, -3.5], [0, -1.1], [0.75, 1.2], [Math.PI, 3.5]].forEach(([f, x]) => deer(x, 0, opt(), q.get('mode') || 'idle', f, 3));
+  world.setView([0, 1.25, 10], [0, 1.0, 0], 34); world.setShadowArea(0, 0, 10);
+} else if (view === 'head') {
+  const r = deer(0, 0, opt(), q.get('mode') || 'idle', num('face', 0.6), 3);
+  world.setView(vec('cam', [0.9, 1.7, 3.2]), vec('at', [0.15, 1.5, 0.45]), num('fov', 30)); world.setShadowArea(0, 0, 4);
+} else if (view === 'modes') {
+  const set = q.get('set') === '2' ? ['shake', 'sniff', 'look', 'rear', 'lie', 'idle'] : ['idle', 'graze', 'gallop', 'poo', 'happy', 'sit', 'nod'];
+  const n = set.length, gap = 2.3;
+  set.forEach((m, i) => { const x = (i - (n - 1) / 2) * gap; deer(x, 0, opt(), m, num('face', 1.2), 2); tag(m, x, 1.3); });
+  world.setView([0, 1.5, 15], [0, 0.95, 0], 36); world.setShadowArea(0, 0, 12);
+} else if (view === 'walk' || view === 'gallop') {
+  // Five reindeer at five moments of one stride, seen from the side.
+  const n = 5, gap = 2.5, speed = 1.5;
+  for (let i = 0; i < n; i++) {
+    const x = (i - (n - 1) / 2) * gap;
+    if (view === 'walk') {
+      const r = deer(x - speed * T, 0, opt(), null, Math.PI / 2, 0);
+      r.phase = i * Math.PI * 2 / n / 2;
+      r.walkTo(x + 50, 0, { speed });
+    } else deer(x, 0, opt(), 'gallop', Math.PI / 2, i * 0.7 / n);
+    tag(String(i + 1), x, 1.4);
+  }
+  world.setView([0, 1.6, 15], [0, 1.0, 0], 36); world.setShadowArea(0, 0, 12);
+} else if (view === 'pair') {
+  deer(-0.8, 0, { harness: true }, q.get('mode') || 'idle', 0.5, 1); deer(0.8, -0.9, { harness: true, nose: '#f08a9a' }, q.get('mode') || 'idle', 0.5, 2.2);
+  world.setView([1.5, 1.9, 6.5], [0.2, 1.05, -0.3], 34); world.setShadowArea(0, 0, 6);
+} else if (view === 'one') {
+  deer(0, 0, opt(), q.get('mode') || 'idle', num('face', Math.PI / 2), num('t0', 0));
+  world.setView(vec('cam', [0, 1.3, 5.5]), vec('at', [0, 0.95, 0]), num('fov', 34)); world.setShadowArea(0, 0, 5);
+}
+if (q.get('mood')) world.setMood(q.get('mood'));
+// For a screenshot, freeze at exactly t seconds; otherwise keep it running to watch.
+world.start();
+world.advance(T);
+if (q.get('shot')) frozen = true;     // hold the pose at exactly t for the picture
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  world.render();
+  const info = world.renderer.info.render;
+  let tris = 0, meshes = 0;
+  all[0]?.group.traverse(o => { if (o.isMesh || o.isSprite) { meshes++; const g = o.geometry; tris += g.index ? g.index.count / 3 : g.attributes.position.count / 3; } });
+  console.log(`reindeer: ${all.length}, objects per reindeer ${meshes}, triangles per reindeer ${Math.round(tris)}, frame calls ${info.calls}`);
+  const r = all[0]; if (r && r.rear) console.log('rear', r.rear.toArray().map(v => v.toFixed(2)).join(','), 'mouth', r.mouth.toArray().map(v => v.toFixed(2)).join(','));
+  if (q.has('debug') && r) console.log('state', r.mode, r.t.toFixed(2), JSON.stringify(r.w), JSON.stringify(r.cyc), 'body y', r.body.position.y.toFixed(3));
+  shotReady();
+}));
+</script>
+</body>
+</html>

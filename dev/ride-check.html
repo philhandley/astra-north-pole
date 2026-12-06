@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Sleigh ride: question check</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<pre id="out">checking…</pre>
+<script type="module">
+// Checks the sleigh ride's questions for many seeds: six different house numbers in range, the right sum makes
+// the number, the other two are one or two away with different totals, and every spoken sentence is in lines().
+// Open dev/ride-check.html (or run it through tools/shot.sh and read the console).
+import { makeRand } from '../js/core/flow.js';
+import { makeHouses, lines } from '../js/games/ride.js';
+import { shotReady } from './shotkit.js';
+const RANGE = { 1: [4, 20], 2: [11, 19], 3: [5, 20] };
+const said = new Set(lines()), bad = [], seen = { 1: new Set(), 2: new Set(), 3: new Set() };
+for (let level = 1; level <= 3; level++) for (let seed = 1; seed <= 400; seed++) {
+  const hs = makeHouses(makeRand(seed), level), ns = new Set();
+  for (const h of hs) {
+    const [lo, hi] = RANGE[level], tot = h.choices.map(c => c.t);
+    ns.add(h.n);
+    if (h.n < lo || h.n > hi) bad.push(`L${level} s${seed} n ${h.n} out of range`);
+    if (h.choices[h.correct] !== h.right || h.right.t !== h.n) bad.push(`L${level} s${seed} right sum wrong for ${h.n}`);
+    if (new Set(tot).size !== 3) bad.push(`L${level} s${seed} totals not different: ${tot}`);
+    if (new Set(h.choices.map(c => c.label)).size !== 3) bad.push(`L${level} s${seed} labels repeat`);
+    for (const c of h.choices) if (c !== h.right && (Math.abs(c.t - h.n) < 1 || Math.abs(c.t - h.n) > 2)) bad.push(`L${level} s${seed} ${c.label} too far from ${h.n}`);
+    for (const c of h.choices) { if (!said.has(c.speech)) bad.push(`missing line ${c.speech}`); seen[level].add(c.label); }
+  }
+  if (ns.size !== 6) bad.push(`L${level} s${seed} house numbers repeat`);
+}
+const msg = bad.length ? `PROBLEMS ${bad.length}: ${bad.slice(0, 12).join(' | ')}` : `ride questions OK (1200 games). Sums used: L1 ${seen[1].size}, L2 ${seen[2].size}, L3 ${seen[3].size}; lines ${said.size}`;
+console.log(msg);
+document.getElementById('out').textContent = msg;
+shotReady();
+</script>
+</body>
+</html>
